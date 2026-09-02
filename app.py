@@ -1,0 +1,923 @@
+import hashlib
+import os
+import sqlite3
+from datetime import datetime
+import customtkinter as ctk
+from PIL import Image, ImageDraw, ImageFont
+from tkinter import messagebox, ttk
+
+# Set CustomTkinter Theme & Color Palette
+ctk.set_appearance_mode("Dark")
+ctk.set_default_color_theme("blue")
+
+
+class DatabaseManager:
+
+    def __init__(self, db_name="shop_system.db"):
+        self.db_name = db_name
+        self.init_db()
+
+    def get_connection(self):
+        return sqlite3.connect(self.db_name)
+
+    def init_db(self):
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                """
+                CREATE TABLE IF NOT EXISTS users (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    username TEXT UNIQUE NOT NULL,
+                    password TEXT NOT NULL,
+                    full_name TEXT NOT NULL,
+                    role TEXT NOT NULL
+                )
+            """
+            )
+            cursor.execute(
+                """
+                CREATE TABLE IF NOT EXISTS categories (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT UNIQUE NOT NULL
+                )
+            """
+            )
+            cursor.execute(
+                """
+                CREATE TABLE IF NOT EXISTS products (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    barcode TEXT UNIQUE NOT NULL,
+                    name TEXT NOT NULL,
+                    category_id INTEGER,
+                    price REAL NOT NULL,
+                    stock INTEGER NOT NULL,
+                    FOREIGN KEY(category_id) REFERENCES categories(id)
+                )
+            """
+            )
+            cursor.execute(
+                """
+                CREATE TABLE IF NOT EXISTS sales (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    total_amount REAL NOT NULL,
+                    date_time TEXT NOT NULL,
+                    cashier TEXT NOT NULL
+                )
+            """
+            )
+            cursor.execute(
+                """
+                CREATE TABLE IF NOT EXISTS sale_items (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    sale_id INTEGER,
+                    product_id INTEGER,
+                    quantity INTEGER,
+                    subtotal REAL,
+                    FOREIGN KEY(sale_id) REFERENCES sales(id),
+                    FOREIGN KEY(product_id) REFERENCES products(id)
+                )
+            """
+            )
+
+            # Default Admin Account
+            cursor.execute(
+                "SELECT * FROM users WHERE username = ?", ("admin",)
+            )
+            if not cursor.fetchone():
+                hashed_pw = hashlib.sha256("admin123".encode()).hexdigest()
+                cursor.execute(
+                    "INSERT INTO users (username, password, full_name, role) VALUES (?, ?, ?, ?)",
+                    ("admin", hashed_pw, "System Administrator", "Admin"),
+                )
+            conn.commit()
+
+
+class AuthManager:
+
+    def __init__(self, db):
+        self.db = db
+
+    def hash_password(self, password):
+        return hashlib.sha256(password.encode()).hexdigest()
+
+    def login(self, username, password):
+        hashed = self.hash_password(password)
+        with self.db.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT id, username, full_name, role FROM users WHERE username = ? AND password = ?",
+                (username, hashed),
+            )
+            return cursor.fetchone()
+
+    def register_user(self, username, password, full_name, role="Cashier"):
+        hashed = self.hash_password(password)
+        try:
+            with self.db.get_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute(
+                    "INSERT INTO users (username, password, full_name, role) VALUES (?, ?, ?, ?)",
+                    (username, hashed, full_name, role),
+                )
+                conn.commit()
+                return True, "User registered successfully!"
+        except sqlite3.IntegrityError:
+            return False, "Username already exists!"
+
+
+class ModernShopApp(ctk.CTk):
+
+    def __init__(self):
+        super().__init__()
+        self.title("SmartShop POS - Modern Management Suite")
+        self.geometry("1300x820")
+        self.minsize(1024, 650)
+
+        self.db = DatabaseManager()
+        self.auth = AuthManager(self.db)
+        self.current_user = None
+
+        self.configure_treeview_style()
+
+        self.container = ctk.CTkFrame(self, corner_radius=0)
+        self.container.pack(fill="both", expand=True)
+
+        self.show_login_frame()
+
+    def configure_treeview_style(self):
+        style = ttk.Style()
+        style.theme_use("default")
+        style.configure(
+            "Treeview",
+            background="#2b2b2b",
+            foreground="white",
+            rowheight=32,
+            fieldbackground="#2b2b2b",
+            bordercolor="#333333",
+            borderwidth=0,
+            font=("Segoe UI", 11),
+        )
+        style.map("Treeview", background=[("selected", "#1F6AA5")])
+        style.configure(
+            "Treeview.Heading",
+            background="#1a1a1a",
+            foreground="white",
+            relief="flat",
+            font=("Segoe UI", 11, "bold"),
+        )
+
+    def clear_container(self):
+        for widget in self.container.winfo_children():
+            widget.destroy()
+
+    # ================= AUTH SECTION =================
+    def show_login_frame(self):
+        self.clear_container()
+
+        login_frame = ctk.CTkFrame(
+            self.container,
+            corner_radius=20,
+            border_width=1,
+            border_color="#333",
+        )
+        login_frame.place(relx=0.5, rely=0.5, anchor="center")
+
+        ctk.CTkLabel(
+            login_frame, text="🛒 SmartShop POS", font=("Segoe UI", 28, "bold")
+        ).pack(pady=(35, 5), padx=50)
+        ctk.CTkLabel(
+            login_frame,
+            text="Enter your credentials to access the system",
+            text_color="gray",
+            font=("Segoe UI", 12),
+        ).pack(pady=(0, 25), padx=50)
+
+        self.username_entry = ctk.CTkEntry(
+            login_frame, placeholder_text="Username", width=280, height=45
+        )
+        self.username_entry.pack(pady=10, padx=50)
+
+        self.password_entry = ctk.CTkEntry(
+            login_frame,
+            placeholder_text="Password",
+            show="*",
+            width=280,
+            height=45,
+        )
+        self.password_entry.pack(pady=10, padx=50)
+
+        # Bind ENTER key to auto-login
+        self.password_entry.bind("<Return>", lambda event: self.handle_login())
+        self.username_entry.bind("<Return>", lambda event: self.handle_login())
+
+        login_btn = ctk.CTkButton(
+            login_frame,
+            text="Sign In",
+            width=280,
+            height=45,
+            font=("Segoe UI", 13, "bold"),
+            command=self.handle_login,
+        )
+        login_btn.pack(pady=(20, 10), padx=50)
+
+        reg_btn = ctk.CTkButton(
+            login_frame,
+            text="Create New Account",
+            fg_color="transparent",
+            text_color=("gray10", "gray90"),
+            hover_color="#333",
+            width=280,
+            height=40,
+            command=self.show_register_frame,
+        )
+        reg_btn.pack(pady=(0, 35), padx=50)
+
+    def show_register_frame(self):
+        self.clear_container()
+
+        reg_frame = ctk.CTkFrame(
+            self.container,
+            corner_radius=20,
+            border_width=1,
+            border_color="#333",
+        )
+        reg_frame.place(relx=0.5, rely=0.5, anchor="center")
+
+        ctk.CTkLabel(
+            reg_frame, text="👤 Register Account", font=("Segoe UI", 26, "bold")
+        ).pack(pady=(30, 10), padx=50)
+
+        self.reg_fullname = ctk.CTkEntry(
+            reg_frame, placeholder_text="Full Name", width=280, height=42
+        )
+        self.reg_fullname.pack(pady=8, padx=50)
+
+        self.reg_username = ctk.CTkEntry(
+            reg_frame, placeholder_text="Username", width=280, height=42
+        )
+        self.reg_username.pack(pady=8, padx=50)
+
+        self.reg_password = ctk.CTkEntry(
+            reg_frame,
+            placeholder_text="Password",
+            show="*",
+            width=280,
+            height=42,
+        )
+        self.reg_password.pack(pady=8, padx=50)
+
+        self.reg_role = ctk.CTkOptionMenu(
+            reg_frame,
+            values=["Cashier", "Manager", "Admin"],
+            width=280,
+            height=42,
+        )
+        self.reg_role.pack(pady=8, padx=50)
+
+        save_btn = ctk.CTkButton(
+            reg_frame,
+            text="Register Now",
+            width=280,
+            height=45,
+            font=("Segoe UI", 13, "bold"),
+            command=self.handle_register,
+        )
+        save_btn.pack(pady=(20, 10), padx=50)
+
+        back_btn = ctk.CTkButton(
+            reg_frame,
+            text="Back to Login",
+            fg_color="transparent",
+            text_color=("gray10", "gray90"),
+            hover_color="#333",
+            width=280,
+            height=40,
+            command=self.show_login_frame,
+        )
+        back_btn.pack(pady=(0, 30), padx=50)
+
+    def handle_login(self):
+        user = self.username_entry.get().strip()
+        pw = self.password_entry.get().strip()
+        if not user or not pw:
+            messagebox.showerror(
+                "Error", "Please fill in all fields!", parent=self
+            )
+            return
+        result = self.auth.login(user, pw)
+        if result:
+            self.current_user = {
+                "id": result[0],
+                "username": result[1],
+                "name": result[2],
+                "role": result[3],
+            }
+            self.show_main_dashboard()
+        else:
+            messagebox.showerror(
+                "Login Failed", "Invalid credentials!", parent=self
+            )
+
+    def handle_register(self):
+        fname = self.reg_fullname.get().strip()
+        uname = self.reg_username.get().strip()
+        pw = self.reg_password.get().strip()
+        role = self.reg_role.get()
+
+        if not fname or not uname or not pw:
+            messagebox.showerror(
+                "Error", "All fields are required!", parent=self
+            )
+            return
+        success, msg = self.auth.register_user(uname, pw, fname, role)
+        if success:
+            messagebox.showinfo("Success", msg, parent=self)
+            self.show_login_frame()
+        else:
+            messagebox.showerror("Error", msg, parent=self)
+
+    # ================= MAIN DASHBOARD =================
+    def show_main_dashboard(self):
+        self.clear_container()
+
+        # Sidebar Navigation
+        sidebar = ctk.CTkFrame(
+            self.container, width=230, corner_radius=0, fg_color="#1e1e1e"
+        )
+        sidebar.pack(side="left", fill="y")
+
+        ctk.CTkLabel(
+            sidebar, text="🛒 SmartShop", font=("Segoe UI", 22, "bold")
+        ).pack(pady=(25, 5))
+        ctk.CTkLabel(
+            sidebar,
+            text=f"Logged in: {self.current_user['name']}\n[{self.current_user['role']}]",
+            text_color="gray",
+            font=("Segoe UI", 11),
+        ).pack(pady=(0, 25))
+
+        btn_pos = ctk.CTkButton(
+            sidebar,
+            text="💳 Billing / POS",
+            anchor="w",
+            height=42,
+            font=("Segoe UI", 12, "bold"),
+            command=self.load_pos_view,
+        )
+        btn_pos.pack(fill="x", padx=15, pady=6)
+
+        btn_products = ctk.CTkButton(
+            sidebar,
+            text="📦 Products",
+            anchor="w",
+            height=42,
+            font=("Segoe UI", 12, "bold"),
+            command=self.load_products_view,
+        )
+        btn_products.pack(fill="x", padx=15, pady=6)
+
+        btn_categories = ctk.CTkButton(
+            sidebar,
+            text="📁 Categories",
+            anchor="w",
+            height=42,
+            font=("Segoe UI", 12, "bold"),
+            command=self.load_categories_view,
+        )
+        btn_categories.pack(fill="x", padx=15, pady=6)
+
+        btn_reports = ctk.CTkButton(
+            sidebar,
+            text="📊 Sales Reports",
+            anchor="w",
+            height=42,
+            font=("Segoe UI", 12, "bold"),
+            command=self.load_reports_view,
+        )
+        btn_reports.pack(fill="x", padx=15, pady=6)
+
+        logout_btn = ctk.CTkButton(
+            sidebar,
+            text="🚪 Logout",
+            fg_color="#D32F2F",
+            hover_color="#9A0007",
+            anchor="w",
+            height=42,
+            font=("Segoe UI", 12, "bold"),
+            command=self.show_login_frame,
+        )
+        logout_btn.pack(side="bottom", fill="x", padx=15, pady=25)
+
+        self.content_frame = ctk.CTkFrame(
+            self.container, fg_color="transparent"
+        )
+        self.content_frame.pack(
+            side="right", fill="both", expand=True, padx=20, pady=20
+        )
+
+        self.load_pos_view()
+
+    def clear_content(self):
+        for widget in self.content_frame.winfo_children():
+            widget.destroy()
+
+    # ================= VIEW 1: POS SYSTEM =================
+    def load_pos_view(self):
+        self.clear_content()
+        self.cart = []
+
+        # Left Panel: Products Selection
+        left_panel = ctk.CTkFrame(self.content_frame, corner_radius=15)
+        left_panel.pack(side="left", fill="both", expand=True, padx=(0, 10))
+
+        search_frame = ctk.CTkFrame(left_panel, fg_color="transparent")
+        search_frame.pack(fill="x", padx=15, pady=15)
+
+        self.pos_search = ctk.CTkEntry(
+            search_frame,
+            placeholder_text="🔍 Search product name or barcode...",
+            height=40,
+        )
+        self.pos_search.pack(fill="x", expand=True)
+        self.pos_search.bind("<KeyRelease>", lambda e: self.update_pos_products())
+
+        table_frame = ctk.CTkFrame(left_panel, fg_color="transparent")
+        table_frame.pack(fill="both", expand=True, padx=15, pady=(0, 15))
+
+        cols = ("ID", "Barcode", "Name", "Price", "Stock")
+        self.pos_tree = ttk.Treeview(
+            table_frame, columns=cols, show="headings"
+        )
+
+        self.pos_tree.heading("ID", text="ID")
+        self.pos_tree.column("ID", width=50, anchor="center")
+        self.pos_tree.heading("Barcode", text="Barcode")
+        self.pos_tree.column("Barcode", width=100, anchor="center")
+        self.pos_tree.heading("Name", text="Product Name")
+        self.pos_tree.column("Name", width=250)
+        self.pos_tree.heading("Price", text="Price (LKR)")
+        self.pos_tree.column("Price", width=100, anchor="e")
+        self.pos_tree.heading("Stock", text="Stock")
+        self.pos_tree.column("Stock", width=80, anchor="center")
+
+        self.pos_tree.pack(fill="both", expand=True)
+        self.pos_tree.bind("<Double-1>", lambda e: self.add_to_cart())
+
+        add_btn = ctk.CTkButton(
+            left_panel,
+            text="➕ Add Selected Item to Cart",
+            height=42,
+            font=("Segoe UI", 12, "bold"),
+            command=self.add_to_cart,
+        )
+        add_btn.pack(fill="x", padx=15, pady=(0, 15))
+
+        # Right Panel: Cart & Billing
+        right_panel = ctk.CTkFrame(
+            self.content_frame, width=420, corner_radius=15
+        )
+        right_panel.pack(side="right", fill="both", padx=(10, 0))
+
+        ctk.CTkLabel(
+            right_panel,
+            text="🛒 Current Order Cart",
+            font=("Segoe UI", 18, "bold"),
+        ).pack(pady=15)
+
+        cart_cols = ("Name", "Qty", "Price", "Total")
+        self.cart_tree = ttk.Treeview(
+            right_panel, columns=cart_cols, show="headings"
+        )
+        self.cart_tree.heading("Name", text="Item")
+        self.cart_tree.column("Name", width=140)
+        self.cart_tree.heading("Qty", text="Qty")
+        self.cart_tree.column("Qty", width=50, anchor="center")
+        self.cart_tree.heading("Price", text="Price")
+        self.cart_tree.column("Price", width=80, anchor="e")
+        self.cart_tree.heading("Total", text="Subtotal")
+        self.cart_tree.column("Total", width=90, anchor="e")
+
+        self.cart_tree.pack(fill="both", expand=True, padx=15, pady=10)
+
+        self.total_label = ctk.CTkLabel(
+            right_panel,
+            text="Total: LKR 0.00",
+            font=("Segoe UI", 22, "bold"),
+            text_color="#2ECC71",
+        )
+        self.total_label.pack(pady=10)
+
+        checkout_btn = ctk.CTkButton(
+            right_panel,
+            text="💳 Checkout & Generate Receipt Image",
+            fg_color="#27AE60",
+            hover_color="#1E8449",
+            height=50,
+            font=("Segoe UI", 13, "bold"),
+            command=self.process_checkout,
+        )
+        checkout_btn.pack(fill="x", padx=15, pady=15)
+
+        self.update_pos_products()
+
+    def update_pos_products(self):
+        query = self.pos_search.get().strip()
+        for row in self.pos_tree.get_children():
+            self.pos_tree.delete(row)
+
+        with self.db.get_connection() as conn:
+            cursor = conn.cursor()
+            if query:
+                cursor.execute(
+                    "SELECT id, barcode, name, price, stock FROM products WHERE name LIKE ? OR barcode LIKE ?",
+                    (f"%{query}%", f"%{query}%"),
+                )
+            else:
+                cursor.execute(
+                    "SELECT id, barcode, name, price, stock FROM products"
+                )
+
+            for row in cursor.fetchall():
+                formatted_row = (
+                    row[0],
+                    row[1],
+                    row[2],
+                    f"{float(row[3]):.2f}",
+                    row[4],
+                )
+                self.pos_tree.insert("", "end", values=formatted_row)
+
+    def add_to_cart(self):
+        selected = self.pos_tree.selection()
+        if not selected:
+            return
+        item = self.pos_tree.item(selected[0])["values"]
+
+        # Parse data safely to fix TypeError
+        p_id = int(item[0])
+        name = str(item[2])
+        price = float(item[3])
+        stock = int(item[4])
+
+        if stock <= 0:
+            messagebox.showwarning(
+                "Out of Stock", f"{name} is currently out of stock!"
+            )
+            return
+
+        for cart_item in self.cart:
+            if cart_item["id"] == p_id:
+                if cart_item["qty"] + 1 > stock:
+                    messagebox.showwarning(
+                        "Stock Limit", "Cannot exceed available stock!"
+                    )
+                    return
+                cart_item["qty"] += 1
+                cart_item["subtotal"] = cart_item["qty"] * price
+                self.refresh_cart_view()
+                return
+
+        self.cart.append(
+            {
+                "id": p_id,
+                "name": name,
+                "qty": 1,
+                "price": price,
+                "subtotal": price,
+            }
+        )
+        self.refresh_cart_view()
+
+    def refresh_cart_view(self):
+        for row in self.cart_tree.get_children():
+            self.cart_tree.delete(row)
+        total = 0.0
+        for item in self.cart:
+            self.cart_tree.insert(
+                "",
+                "end",
+                values=(
+                    item["name"],
+                    item["qty"],
+                    f"{item['price']:.2f}",
+                    f"{item['subtotal']:.2f}",
+                ),
+            )
+            total += float(item["subtotal"])
+        self.total_label.configure(text=f"Total: LKR {total:.2f}")
+
+    # ================= RECEIPT GENERATOR =================
+    def generate_receipt_image(self, sale_id, total_amount, date_time):
+        os.makedirs("receipts", exist_ok=True)
+        filename = f"receipts/receipt_{sale_id}.png"
+
+        # Image settings
+        img_w, img_h = 400, 220 + (len(self.cart) * 30) + 120
+        image = Image.new("RGB", (img_w, img_h), color="white")
+        draw = ImageDraw.Draw(image)
+
+        # Header
+        draw.text(
+            (110, 20), "SMARTSHOP POS", fill="black", font_size=22
+        )
+        draw.text(
+            (100, 50),
+            "No. 123, Main Street, Colombo",
+            fill="gray",
+            font_size=12,
+        )
+        draw.text(
+            (10, 80), f"Receipt ID: #{sale_id}", fill="black", font_size=12
+        )
+        draw.text((10, 100), f"Date: {date_time}", fill="black", font_size=12)
+        draw.text(
+            (10, 120),
+            f"Cashier: {self.current_user['name']}",
+            fill="black",
+            font_size=12,
+        )
+
+        draw.line([(10, 145), (390, 145)], fill="black", width=1)
+
+        # Cart Items
+        y = 155
+        draw.text((10, y), "Item", fill="black", font_size=12)
+        draw.text((200, y), "Qty x Price", fill="black", font_size=12)
+        draw.text((310, y), "Subtotal", fill="black", font_size=12)
+        y += 25
+
+        for item in self.cart:
+            name_str = (
+                item["name"][:18] + ".."
+                if len(item["name"]) > 18
+                else item["name"]
+            )
+            draw.text((10, y), name_str, fill="black", font_size=12)
+            draw.text(
+                (200, y),
+                f"{item['qty']} x {item['price']:.2f}",
+                fill="black",
+                font_size=12,
+            )
+            draw.text(
+                (310, y), f"LKR {item['subtotal']:.2f}", fill="black", font_size=12
+            )
+            y += 25
+
+        draw.line([(10, y), (390, y)], fill="black", width=1)
+        y += 15
+
+        draw.text(
+            (10, y),
+            f"TOTAL AMOUNT: LKR {total_amount:.2f}",
+            fill="black",
+            font_size=16,
+        )
+        y += 40
+        draw.text(
+            (110, y),
+            "Thank you for shopping with us!",
+            fill="gray",
+            font_size=12,
+        )
+
+        image.save(filename)
+        return filename
+
+    def process_checkout(self):
+        if not self.cart:
+            messagebox.showwarning(
+                "Empty Cart", "Please add items to cart first!"
+            )
+            return
+
+        total_amount = sum(float(item["subtotal"]) for item in self.cart)
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+        with self.db.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                "INSERT INTO sales (total_amount, date_time, cashier) VALUES (?, ?, ?)",
+                (total_amount, now, self.current_user["name"]),
+            )
+            sale_id = cursor.lastrowid
+
+            for item in self.cart:
+                cursor.execute(
+                    "INSERT INTO sale_items (sale_id, product_id, quantity, subtotal) VALUES (?, ?, ?, ?)",
+                    (sale_id, item["id"], item["qty"], item["subtotal"]),
+                )
+                cursor.execute(
+                    "UPDATE products SET stock = stock - ? WHERE id = ?",
+                    (item["qty"], item["id"]),
+                )
+            conn.commit()
+
+        # Generate Receipt Image File
+        receipt_file = self.generate_receipt_image(
+            sale_id, total_amount, now
+        )
+
+        messagebox.showinfo(
+            "Success",
+            f"Bill Processed Successfully!\n\nTotal: LKR {total_amount:.2f}\nReceipt Saved to: {receipt_file}",
+        )
+        self.cart = []
+        self.refresh_cart_view()
+        self.update_pos_products()
+
+    # ================= VIEW 2: PRODUCTS =================
+    def load_products_view(self):
+        self.clear_content()
+
+        ctk.CTkLabel(
+            self.content_frame,
+            text="📦 Product Management",
+            font=("Segoe UI", 20, "bold"),
+        ).pack(anchor="w", pady=10)
+
+        form_frame = ctk.CTkFrame(self.content_frame, corner_radius=15)
+        form_frame.pack(fill="x", pady=10)
+
+        self.p_barcode = ctk.CTkEntry(
+            form_frame, placeholder_text="Barcode", width=150, height=38
+        )
+        self.p_barcode.grid(row=0, column=0, padx=10, pady=15)
+
+        self.p_name = ctk.CTkEntry(
+            form_frame, placeholder_text="Product Name", width=220, height=38
+        )
+        self.p_name.grid(row=0, column=1, padx=10, pady=15)
+
+        self.p_price = ctk.CTkEntry(
+            form_frame, placeholder_text="Price (LKR)", width=120, height=38
+        )
+        self.p_price.grid(row=0, column=2, padx=10, pady=15)
+
+        self.p_stock = ctk.CTkEntry(
+            form_frame, placeholder_text="Stock Qty", width=120, height=38
+        )
+        self.p_stock.grid(row=0, column=3, padx=10, pady=15)
+
+        save_p_btn = ctk.CTkButton(
+            form_frame,
+            text="➕ Add Product",
+            height=38,
+            font=("Segoe UI", 12, "bold"),
+            command=self.save_product,
+        )
+        save_p_btn.grid(row=0, column=4, padx=10, pady=15)
+
+        cols = ("ID", "Barcode", "Name", "Price", "Stock")
+        self.prod_tree = ttk.Treeview(
+            self.content_frame, columns=cols, show="headings"
+        )
+        for col in cols:
+            self.prod_tree.heading(col, text=col)
+        self.prod_tree.pack(fill="both", expand=True, pady=10)
+
+        self.refresh_products_list()
+
+    def save_product(self):
+        code = self.p_barcode.get().strip()
+        name = self.p_name.get().strip()
+        price = self.p_price.get().strip()
+        stock = self.p_stock.get().strip()
+
+        if not code or not name or not price or not stock:
+            messagebox.showerror(
+                "Error", "Please fill all fields!", parent=self
+            )
+            return
+
+        try:
+            with self.db.get_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute(
+                    "INSERT INTO products (barcode, name, price, stock) VALUES (?, ?, ?, ?)",
+                    (code, name, float(price), int(stock)),
+                )
+                conn.commit()
+            messagebox.showinfo("Success", "Product added successfully!")
+            self.refresh_products_list()
+        except sqlite3.IntegrityError:
+            messagebox.showerror("Error", "Barcode already exists!")
+
+    def refresh_products_list(self):
+        for row in self.prod_tree.get_children():
+            self.prod_tree.delete(row)
+        with self.db.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT id, barcode, name, price, stock FROM products"
+            )
+            for row in cursor.fetchall():
+                self.prod_tree.insert(
+                    "",
+                    "end",
+                    values=(
+                        row[0],
+                        row[1],
+                        row[2],
+                        f"{float(row[3]):.2f}",
+                        row[4],
+                    ),
+                )
+
+    # ================= VIEW 3: CATEGORIES =================
+    def load_categories_view(self):
+        self.clear_content()
+
+        ctk.CTkLabel(
+            self.content_frame,
+            text="📁 Category Management",
+            font=("Segoe UI", 20, "bold"),
+        ).pack(anchor="w", pady=10)
+
+        form_frame = ctk.CTkFrame(self.content_frame, corner_radius=15)
+        form_frame.pack(fill="x", pady=10)
+
+        self.cat_name = ctk.CTkEntry(
+            form_frame, placeholder_text="Category Name", width=250, height=38
+        )
+        self.cat_name.pack(side="left", padx=15, pady=15)
+
+        add_cat_btn = ctk.CTkButton(
+            form_frame,
+            text="➕ Add Category",
+            height=38,
+            font=("Segoe UI", 12, "bold"),
+            command=self.add_category,
+        )
+        add_cat_btn.pack(side="left", padx=10, pady=15)
+
+        self.cat_listbox = ctk.CTkTextbox(
+            self.content_frame, height=300, corner_radius=15
+        )
+        self.cat_listbox.pack(fill="both", expand=True, pady=10)
+
+        self.refresh_categories()
+
+    def add_category(self):
+        name = self.cat_name.get().strip()
+        if not name:
+            return
+        try:
+            with self.db.get_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute(
+                    "INSERT INTO categories (name) VALUES (?)", (name,)
+                )
+                conn.commit()
+            self.cat_name.delete(0, "end")
+            self.refresh_categories()
+        except sqlite3.IntegrityError:
+            messagebox.showerror("Error", "Category already exists!")
+
+    def refresh_categories(self):
+        self.cat_listbox.delete("1.0", "end")
+        with self.db.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT id, name FROM categories")
+            for row in cursor.fetchall():
+                self.cat_listbox.insert("end", f"• ID: {row[0]} | Name: {row[1]}\n")
+
+    # ================= VIEW 4: REPORTS =================
+    def load_reports_view(self):
+        self.clear_content()
+
+        ctk.CTkLabel(
+            self.content_frame,
+            text="📊 Sales Reports & Analytics",
+            font=("Segoe UI", 20, "bold"),
+        ).pack(anchor="w", pady=10)
+
+        cols = ("Sale ID", "Total Amount (LKR)", "Date & Time", "Cashier")
+        report_tree = ttk.Treeview(
+            self.content_frame, columns=cols, show="headings"
+        )
+        for col in cols:
+            report_tree.heading(col, text=col)
+        report_tree.pack(fill="both", expand=True, pady=10)
+
+        with self.db.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT id, total_amount, date_time, cashier FROM sales ORDER BY id DESC"
+            )
+            for row in cursor.fetchall():
+                report_tree.insert(
+                    "",
+                    "end",
+                    values=(
+                        row[0],
+                        f"{float(row[1]):.2f}",
+                        row[2],
+                        row[3],
+                    ),
+                )
+
+
+if __name__ == "__main__":
+    app = ModernShopApp()
+    app.mainloop()
