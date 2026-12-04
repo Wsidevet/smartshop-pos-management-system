@@ -1,124 +1,129 @@
-<div align="center">
+# SmartShop – POS & Inventory Management System
 
-# 🛒 SmartShop — POS & Inventory Management System
+## Original Project
 
-**A modern, sleek, and high-performance Desktop Point of Sale (POS) application**
-built with **Python**, **CustomTkinter**, and **SQLite**.
+This project is an improved version of the original SmartShop POS and Inventory Management System.
 
-![Python](https://img.shields.io/badge/Python-3.x-3776AB?style=for-the-badge&logo=python&logoColor=white)
-![CustomTkinter](https://img.shields.io/badge/GUI-CustomTkinter-2CC985?style=for-the-badge)
-![SQLite](https://img.shields.io/badge/Database-SQLite3-07405E?style=for-the-badge&logo=sqlite&logoColor=white)
-![License](https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge)
-![Status](https://img.shields.io/badge/Status-Active-success?style=for-the-badge)
+Original Repository:
+https://github.com/diloshan-dev/smartshop-pos-management-system
 
-</div>
+## Original Functionality
 
----
+SmartShop is a desktop Point of Sale (POS) and inventory management application built using Python, CustomTkinter, and SQLite.
 
-## 📖 Table of Contents
+The original application allows users to:
 
-- [System Previews](#-system-previews)
-- [Key Features](#-key-features)
-- [Tech Stack](#️-tech-stack)
-- [Project Structure](#-project-structure)
-- [Quick Start Guide](#-quick-start-guide)
-- [Default Credentials](#-default-credentials)
-- [License](#-license)
+- Add and manage products.
+- Search for products by name or barcode.
+- Add products to a shopping cart.
+- Process sales and generate receipts.
+- Track inventory.
+- View sales reports.
+- Register and log in to user accounts.
 
----
+## Improvements Implemented
 
-## 📸 System Previews
+### 1. Select Product Quantity
 
-### 🖥️ Main Dashboard & Billing Interface
-![SmartShop System Interface](image.png)
+The original application only allowed users to add one product at a time.
 
-### 🧾 Auto-Generated PNG Bill Receipt
-![Sample Receipt Preview](receipts/receipt_1.png)
+A popup window was added that allows users to enter the desired quantity when adding a product to the cart. The program also checks that the quantity is valid and does not exceed the available stock.
 
----
+### 2. Remove Items from Cart
 
-## ✨ Key Features
+The original application did not allow users to remove products from the shopping cart.
 
-| | Feature | Description |
-|---|---|---|
-| 💳 | **Interactive POS Billing Engine** | Fast product search, real-time cart subtotal calculation, and instant stock checking. |
-| 🧾 | **Automated Receipt Generation** | Automatically exports pixel-perfect, custom PNG bill receipts directly into the `receipts/` directory using Pillow (PIL). |
-| 🔒 | **Role-Based Authentication** | Secure login and registration system with SHA-256 password hashing (Admin, Manager, and Cashier roles). |
-| ⚡ | **Convenient Auto-Login** | Instant login triggered by pressing `Enter` on the password field. |
-| 📦 | **Product & Inventory Management** | Add, track, and update product stocks, barcodes, and pricing in real time. |
-| 📁 | **Category & Sales Analytics** | Organize products into categories and view full sales transaction history reports. |
-| 🎨 | **Modern Dark Glassmorphic UI** | Built using `CustomTkinter` and custom `Treeview` styling for a premium desktop experience. |
+A Remove Selected Items button was added that allows users to remove one or multiple selected products from the cart. The total price is automatically updated after removing items.
 
----
+### 3. Edit Existing Products
 
-## 🛠️ Tech Stack
+The original application did not provide an option to edit existing product information.
 
-| Component | Technology / Library |
-| :--- | :--- |
-| **Language** | Python 3.x |
-| **GUI Framework** | `CustomTkinter`, `tkinter.ttk` |
-| **Database** | SQLite3 (`shop_system.db`) |
-| **Image Processing** | Pillow (`PIL`) |
-| **Security** | `hashlib` (SHA-256 Hashing) |
+An Edit Selected Product button was added to the Product Management page. A popup window allows users to update the following information:
 
----
+- Product name
+- Barcode
+- Price
+- Stock quantity
 
-## 📂 Project Structure
+The changes are saved to the SQLite database, and the product table is automatically refreshed.
 
-```text
-smartshop-pos-management-system/
-├── app.py              # Main Application Code (GUI & Logic)
-├── product.py          # Script for seeding database with products
-├── shop_system.db      # SQLite Database File
-├── requirements.txt    # Required Python Packages
-├── image.png            # POS Interface Screenshot Preview
-├── receipts/            # Auto-generated Receipt Images Output
-└── README.md            # Project Documentation
-```
+## Technologies Used
 
----
+- Python
+- CustomTkinter
+- Tkinter
+- SQLite
+- Pillow
 
-## 🚀 Quick Start Guide
+## Installation and Run Instructions
 
-### 1️⃣ Clone the Repository
-```bash
-git clone https://github.com/diloshan-dev/smartshop-pos-management-system.git
-cd smartshop-pos-management-system
-```
+### 1. Requirements
 
-### 2️⃣ Install Required Dependencies
+Make sure Python 3 is installed on your computer.
+
+### 2. Install Dependencies
+
+Open a terminal inside the project folder and run:
+
 ```bash
 pip install -r requirements.txt
 ```
 
-### 3️⃣ Run the Application
+### 3. Run the Application
+
 ```bash
 python app.py
 ```
 
----
+### Default Login Credentials
 
-## 🔑 Default Credentials
+- Username: admin
+- Password: admin123
 
-First-time login credentials for testing:
+## Testing
 
-| Field | Value |
-| :--- | :--- |
-| **Username** | `admin` |
-| **Password** | `admin123` |
+The following test cases are used to verify the improvements:
 
-> ⚠️ Change these credentials immediately after first login in a production environment.
+### Feature 1: Select Product Quantity
 
----
+- Adding multiple quantities of a product.
+- Adding a product that is already in the cart.
+- Entering invalid or negative quantities.
+- Entering a quantity greater than the available stock.
+- Cancelling the quantity popup.
 
-## 📜 License
+### Feature 2: Remove Items from Cart
 
-This project is open-source and available under the **MIT License**.
+- Removing a single product.
+- Removing multiple products.
+- Removing all products from the cart.
+- Clicking remove without selecting a product.
+- Checking that the total price updates correctly.
 
----
+### Feature 3: Edit Existing Products
 
-<div align="center">
+- Editing product names, barcodes, prices, and stock quantities.
+- Entering invalid prices or stock quantities.
+- Entering duplicate barcodes.
+- Cancelling changes without saving.
+- Checking that changes remain saved after restarting the application.
 
-Made with ❤️ using Python & CustomTkinter
+## Known Limitations
 
-</div>
+- Removing a product removes its entire quantity from the cart.
+- Only one existing product can be edited at a time.
+- The application uses a local SQLite database.
+- The application has not been designed for multiple locations or simultaneous users.
+
+## Generative AI Usage
+
+Generative AI was used to assist me in areas where I got stuck, help create the user interface for the new features, and provide code suggestions. I focused on developing and understanding the logic behind each improvement and how the features work within the existing application.
+
+AI was also used to assist with troubleshooting, input validation, and code comments.
+
+## License
+
+This project retains the MIT License from the original repository.
+
+Credit goes to the original developer for creating the SmartShop POS and Inventory Management System.
