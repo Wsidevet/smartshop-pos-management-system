@@ -547,46 +547,114 @@ class ModernShopApp(ctk.CTk):
                 )
                 self.pos_tree.insert("", "end", values=formatted_row)
 
+
+    # FEATURE 1: SELECT PRODUCT QUANTITY
+
     def add_to_cart(self):
+
         selected = self.pos_tree.selection()
+
+        # Stop the function if no product is selected.
         if not selected:
             return
+
+        # Retrieve the selected product's information.
         item = self.pos_tree.item(selected[0])["values"]
 
-        # Parse data safely to fix TypeError
+        # Convert the product information into the correct data types.
         p_id = int(item[0])
         name = str(item[2])
         price = float(item[3])
         stock = int(item[4])
 
-        if stock <= 0:
-            messagebox.showwarning(
-                "Out of Stock", f"{name} is currently out of stock!"
-            )
-            return
+        # Check whether the selected product is already in the cart.
+        existing_item = None
 
         for cart_item in self.cart:
             if cart_item["id"] == p_id:
-                if cart_item["qty"] + 1 > stock:
-                    messagebox.showwarning(
-                        "Stock Limit", "Cannot exceed available stock!"
-                    )
-                    return
-                cart_item["qty"] += 1
-                cart_item["subtotal"] = cart_item["qty"] * price
-                self.refresh_cart_view()
-                return
+                existing_item = cart_item
+                break
 
-        self.cart.append(
-            {
-                "id": p_id,
-                "name": name,
-                "qty": 1,
-                "price": price,
-                "subtotal": price,
-            }
+        # Set the available quantity to the product's current stock.
+        available = stock
+        
+        if existing_item is not None:
+            available -= existing_item["qty"]
+
+        # Display a warning if there is no remaining stock to add.
+        if available <= 0:
+            messagebox.showwarning(
+                "Stock Limit",
+                "No more stock available!",
+                parent=self
+            )
+            return
+
+        # Create a popup window asking the user to enter a quantity.
+        # Display the selected product name and available quantity.
+        dialog = ctk.CTkInputDialog(
+            title="Select Product Quantity",
+            text=f"Product: {name}\n"
+                 f"Available quantity: {available}\n\n"
+                 "Enter quantity:"
         )
+
+        # Retrieve the quantity entered by the user.
+        quantity_input = dialog.get_input()
+
+        # Stop the function if the user clicks Cancel or closes the popup.
+        if quantity_input is None:
+            return
+
+        # Convert the entered quantity into an integer.
+        # Display a warning if the user enters letters, decimals,
+        # or leaves the input field empty.
+        try:
+            quantity = int(quantity_input)
+        except ValueError:
+            messagebox.showwarning(
+                "Invalid Quantity",
+                "Please enter a whole number!",
+                parent=self
+            )
+            return
+
+        # Check that the entered quantity is greater than zero
+        # and does not exceed the available stock.
+        if quantity <= 0 or quantity > available:
+            messagebox.showwarning(
+                "Invalid Quantity",
+                f"Enter a quantity between 1 and {available}.",
+                parent=self
+            )
+            return
+
+        # If the product is already in the cart, increase its quantity
+        # and recalculate its subtotal.
+        if existing_item is not None:
+            existing_item["qty"] += quantity
+            existing_item["subtotal"] = (
+                existing_item["qty"] * existing_item["price"]
+            )
+
+        # If the product is not already in the cart,
+        # add it as a new item using the selected quantity.
+        else:
+            self.cart.append(
+                {
+                    "id": p_id,
+                    "name": name,
+                    "qty": quantity,
+                    "price": price,
+                    "subtotal": price * quantity,
+                }
+            )
+
+        # Refresh the cart table to display the updated quantity,
+        # product subtotal, and total amount of the entire cart.
         self.refresh_cart_view()
+
+    # FEATURE 1: SELECT PRODUCT QUANTITY
 
     def refresh_cart_view(self):
         for row in self.cart_tree.get_children():
