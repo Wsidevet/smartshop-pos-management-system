@@ -499,6 +499,30 @@ class ModernShopApp(ctk.CTk):
 
         self.cart_tree.pack(fill="both", expand=True, padx=15, pady=10)
 
+        # ============================================================
+        # FEATURE 2: REMOVE ITEMS FROM CART - BUTTON START
+        # ============================================================
+
+        # Create a red button that allows the user to remove
+        # selected products from the shopping cart.
+        # When clicked, it calls the remove_from_cart function.
+        remove_btn = ctk.CTkButton(
+            right_panel,
+            text="🗑 Remove Selected Items from Cart",
+            fg_color="#D32F2F",
+            hover_color="#9A0007",
+            height=42,
+            font=("Segoe UI", 12, "bold"),
+            command=self.remove_from_cart,
+        )
+
+        # Display the remove button underneath the cart table.
+        remove_btn.pack(fill="x", padx=15, pady=5)
+
+        # ============================================================
+        # FEATURE 2: REMOVE ITEMS FROM CART - BUTTON END
+        # ============================================================
+
         self.total_label = ctk.CTkLabel(
             right_panel,
             text="Total: LKR 0.00",
@@ -547,11 +571,12 @@ class ModernShopApp(ctk.CTk):
                 )
                 self.pos_tree.insert("", "end", values=formatted_row)
 
+    # FEATURE 1: SELECT PRODUCT QUANTITY - START
 
-    # FEATURE 1: SELECT PRODUCT QUANTITY
 
     def add_to_cart(self):
 
+        # Get the selected product from the product table.
         selected = self.pos_tree.selection()
 
         # Stop the function if no product is selected.
@@ -577,7 +602,9 @@ class ModernShopApp(ctk.CTk):
 
         # Set the available quantity to the product's current stock.
         available = stock
-        
+
+        # Subtract the quantity already in the cart from available stock.
+        # This prevents the user from adding more than the store has.
         if existing_item is not None:
             available -= existing_item["qty"]
 
@@ -654,7 +681,48 @@ class ModernShopApp(ctk.CTk):
         # product subtotal, and total amount of the entire cart.
         self.refresh_cart_view()
 
-    # FEATURE 1: SELECT PRODUCT QUANTITY
+    # FEATURE 1: SELECT PRODUCT QUANTITY - END
+
+
+    # FEATURE 2: REMOVE ITEMS FROM CART 
+
+
+    def remove_from_cart(self):
+
+        # Get the selected items from the shopping cart table.
+        selected = self.cart_tree.selection()
+
+        # Display a warning if the user has not selected any items.
+        if not selected:
+            messagebox.showwarning(
+                "No Item Selected",
+                "Please select an item from the cart to remove.",
+                parent=self
+            )
+            return
+
+        # Get the position of each selected item in the cart.
+        # The cart table and the cart list are in the same order.
+        selected_indexes = []
+
+        for item in selected:
+            index = self.cart_tree.index(item)
+            selected_indexes.append(index)
+
+        # Sort the selected positions from highest to lowest.
+        # Removing items backwards prevents the positions of
+        # other selected items from changing during removal.
+        selected_indexes.sort(reverse=True)
+
+        # Remove each selected item from the shopping cart list.
+        # This removes the entire quantity of the selected product.
+        for index in selected_indexes:
+            self.cart.pop(index)
+
+        # Refresh the cart table and recalculate the total price.
+        self.refresh_cart_view()
+
+    # FEATURE 2: REMOVE ITEMS FROM CART
 
     def refresh_cart_view(self):
         for row in self.cart_tree.get_children():
