@@ -571,9 +571,9 @@ class ModernShopApp(ctk.CTk):
                 )
                 self.pos_tree.insert("", "end", values=formatted_row)
 
+
     # FEATURE 1: SELECT PRODUCT QUANTITY - START
-
-
+   
     def add_to_cart(self):
 
         # Get the selected product from the product table.
@@ -681,11 +681,11 @@ class ModernShopApp(ctk.CTk):
         # product subtotal, and total amount of the entire cart.
         self.refresh_cart_view()
 
+
     # FEATURE 1: SELECT PRODUCT QUANTITY - END
 
 
-    # FEATURE 2: REMOVE ITEMS FROM CART 
-
+    # FEATURE 2: REMOVE ITEMS FROM CART - FUNCTION START
 
     def remove_from_cart(self):
 
@@ -722,7 +722,7 @@ class ModernShopApp(ctk.CTk):
         # Refresh the cart table and recalculate the total price.
         self.refresh_cart_view()
 
-    # FEATURE 2: REMOVE ITEMS FROM CART
+    # FEATURE 2: REMOVE ITEMS FROM CART - FUNCTION END
 
     def refresh_cart_view(self):
         for row in self.cart_tree.get_children():
@@ -912,6 +912,28 @@ class ModernShopApp(ctk.CTk):
             self.prod_tree.heading(col, text=col)
         self.prod_tree.pack(fill="both", expand=True, pady=10)
 
+        # ============================================================
+        # FEATURE 3: EDIT EXISTING PRODUCTS - BUTTON START
+        # ============================================================
+
+        # Create a button that allows the user to edit
+        # a selected product from the product table.
+        # When clicked, it calls the edit_product function.
+        edit_btn = ctk.CTkButton(
+            self.content_frame,
+            text="✏ Edit Selected Product",
+            height=42,
+            font=("Segoe UI", 12, "bold"),
+            command=self.edit_product,
+        )
+
+        # Display the edit button underneath the product table.
+        edit_btn.pack(fill="x", pady=10)
+
+        # ============================================================
+        # FEATURE 3: EDIT EXISTING PRODUCTS - BUTTON END
+        # ============================================================
+
         self.refresh_products_list()
 
     def save_product(self):
@@ -938,6 +960,293 @@ class ModernShopApp(ctk.CTk):
             self.refresh_products_list()
         except sqlite3.IntegrityError:
             messagebox.showerror("Error", "Barcode already exists!")
+
+    
+    # FEATURE 3: EDIT EXISTING PRODUCTS 
+   
+    def edit_product(self):
+
+        # Get the selected product from the product table.
+        selected = self.prod_tree.selection()
+
+        # Display a warning if the user has not selected
+        # exactly one product to edit.
+        if len(selected) != 1:
+            messagebox.showwarning(
+                "Select Product",
+                "Please select one product to edit.",
+                parent=self
+            )
+            return
+
+        # Get the selected product's unique ID.
+        # The ID identifies which product will be updated.
+        item = self.prod_tree.item(selected[0])["values"]
+        product_id = int(item[0])
+
+        # Retrieve the product's current information from the database.
+        with self.db.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT barcode, name, price, stock FROM products WHERE id = ?",
+                (product_id,)
+            )
+            product = cursor.fetchone()
+
+        # Stop the function if the product no longer exists.
+        if product is None:
+            messagebox.showerror(
+                "Error",
+                "Product not found!",
+                parent=self
+            )
+            self.refresh_products_list()
+            return
+
+        # Create a popup window for editing the selected product.
+        edit_window = ctk.CTkToplevel(self)
+        edit_window.title("Edit Product")
+        edit_window.geometry("400x470")
+        edit_window.resizable(False, False)
+
+        # Keep the popup associated with the main application.
+        edit_window.transient(self)
+
+        # Display the title at the top of the popup.
+        ctk.CTkLabel(
+            edit_window,
+            text="Edit Product Information",
+            font=("Segoe UI", 20, "bold")
+        ).pack(pady=15)
+
+        # Display the product ID.
+        # The ID is not editable because it identifies the product.
+        ctk.CTkLabel(
+            edit_window,
+            text=f"Product ID: {product_id}",
+            text_color="gray"
+        ).pack(pady=(0, 10))
+
+        # Create the barcode input field.
+        ctk.CTkLabel(
+            edit_window,
+            text="Barcode"
+        ).pack()
+
+        barcode_entry = ctk.CTkEntry(
+            edit_window,
+            width=320,
+            height=38
+        )
+        barcode_entry.pack(pady=(0, 10))
+
+        # Fill the barcode field with the existing barcode.
+        barcode_entry.insert(0, str(product[0]))
+
+        # Create the product name input field.
+        ctk.CTkLabel(
+            edit_window,
+            text="Product Name"
+        ).pack()
+
+        name_entry = ctk.CTkEntry(
+            edit_window,
+            width=320,
+            height=38
+        )
+        name_entry.pack(pady=(0, 10))
+
+        # Fill the name field with the existing product name.
+        name_entry.insert(0, str(product[1]))
+
+        # Create the price input field.
+        ctk.CTkLabel(
+            edit_window,
+            text="Price (LKR)"
+        ).pack()
+
+        price_entry = ctk.CTkEntry(
+            edit_window,
+            width=320,
+            height=38
+        )
+        price_entry.pack(pady=(0, 10))
+
+        # Fill the price field with the existing product price.
+        price_entry.insert(0, str(product[2]))
+
+        # Create the stock quantity input field.
+        ctk.CTkLabel(
+            edit_window,
+            text="Stock Quantity"
+        ).pack()
+
+        stock_entry = ctk.CTkEntry(
+            edit_window,
+            width=320,
+            height=38
+        )
+        stock_entry.pack(pady=(0, 10))
+
+        # Fill the stock field with the existing stock quantity.
+        stock_entry.insert(0, str(product[3]))
+
+        # --------------------------------------------------------
+        # SAVE PRODUCT CHANGES
+        # --------------------------------------------------------
+
+        # This function runs when the user clicks Save Changes.
+        def save_changes():
+
+            # Get the updated information from the input fields.
+            new_barcode = barcode_entry.get().strip()
+            new_name = name_entry.get().strip()
+            new_price = price_entry.get().strip()
+            new_stock = stock_entry.get().strip()
+
+            # Check that none of the input fields are empty.
+            if not new_barcode or not new_name or not new_price or not new_stock:
+                messagebox.showwarning(
+                    "Missing Information",
+                    "Please fill in all fields.",
+                    parent=edit_window
+                )
+                return
+
+            # Convert the price into a decimal number
+            # and the stock quantity into a whole number.
+            try:
+                new_price = float(new_price)
+                new_stock = int(new_stock)
+
+            # Display a warning if the user enters invalid numbers.
+            except ValueError:
+                messagebox.showwarning(
+                    "Invalid Information",
+                    "Price must be a number and stock must be a whole number.",
+                    parent=edit_window
+                )
+                return
+
+            # Make sure the price is a valid, non-negative number.
+            # Make sure stock is not negative or too large for SQLite.
+            if not (0 <= new_price < float("inf")) or not (0 <= new_stock <= 9223372036854775807):
+                messagebox.showwarning(
+                    "Invalid Information",
+                    "Enter a valid non-negative price and stock quantity.",
+                    parent=edit_window
+                )
+                return
+
+            # Update the selected product in the database.
+            try:
+                with self.db.get_connection() as conn:
+                    cursor = conn.cursor()
+
+                    # Use UPDATE instead of INSERT because the product
+                    # already exists in the database.
+                    # The WHERE clause ensures that only the selected
+                    # product is updated using its unique ID.
+                    cursor.execute(
+                        """
+                        UPDATE products
+                        SET barcode = ?, name = ?, price = ?, stock = ?
+                        WHERE id = ?
+                        """,
+                        (
+                            new_barcode,
+                            new_name,
+                            new_price,
+                            new_stock,
+                            product_id
+                        )
+                    )
+
+                    # Save the changes to the database.
+                    conn.commit()
+
+            # Display an error if the new barcode is already
+            # being used by another product.
+            except sqlite3.IntegrityError:
+                messagebox.showerror(
+                    "Duplicate Barcode",
+                    "This barcode already exists!",
+                    parent=edit_window
+                )
+                return
+
+            # Display an error if the database update fails.
+            except sqlite3.Error as error:
+                messagebox.showerror(
+                    "Database Error",
+                    str(error),
+                    parent=edit_window
+                )
+                return
+
+            # Close the editing popup after saving the changes.
+            edit_window.destroy()
+
+            # Refresh the product table with the updated information.
+            self.refresh_products_list()
+
+            # Display a message confirming the successful update.
+            messagebox.showinfo(
+                "Success",
+                "Product updated successfully!",
+                parent=self
+            )
+
+        # --------------------------------------------------------
+        # POPUP BUTTONS
+        # --------------------------------------------------------
+
+        # Create a frame to hold the Save and Cancel buttons.
+        button_frame = ctk.CTkFrame(
+            edit_window,
+            fg_color="transparent"
+        )
+        button_frame.pack(pady=15)
+
+        # Create a green Save Changes button.
+        # Clicking this button runs the save_changes function.
+        save_btn = ctk.CTkButton(
+            button_frame,
+            text="Save Changes",
+            fg_color="#27AE60",
+            hover_color="#1E8449",
+            width=150,
+            height=40,
+            command=save_changes
+        )
+        save_btn.pack(side="left", padx=5)
+
+        # Create a red Cancel button.
+        # Clicking Cancel closes the popup without saving changes.
+        cancel_btn = ctk.CTkButton(
+            button_frame,
+            text="Cancel",
+            fg_color="#D32F2F",
+            hover_color="#9A0007",
+            width=150,
+            height=40,
+            command=edit_window.destroy
+        )
+        cancel_btn.pack(side="left", padx=5)
+
+        # Wait until the popup is visible before making it active.
+        edit_window.wait_visibility()
+
+        # Prevent interaction with the main window
+        # until the editing popup is closed.
+        edit_window.grab_set()
+
+        # Place the cursor in the barcode input field.
+        barcode_entry.focus_set()
+
+
+    # FEATURE 3: EDIT EXISTING PRODUCTS 
+    
 
     def refresh_products_list(self):
         for row in self.prod_tree.get_children():
